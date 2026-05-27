@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Quiz Master</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+        body { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; margin: 0; padding: 20px; }
+        .container { max-width: 500px; margin: 0 auto; background: white; border-radius: 20px; padding: 30px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
+        h1, h2 { color: #333; text-align: center; }
+        input, button { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; }
+        button { background: #667eea; color: white; border: none; cursor: pointer; font-weight: bold; }
+        button:hover { background: #5a67d8; }
+        .error { color: red; background: #fee; padding: 10px; border-radius: 8px; margin: 10px 0; }
+        .success { color: green; background: #efe; padding: 10px; border-radius: 8px; margin: 10px 0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>📚 Quiz Master</h1>
+    <div id="loginView">
+        <h2>Login</h2>
+        <input type="email" id="loginEmail" placeholder="Email">
+        <input type="password" id="loginPassword" placeholder="Password">
+        <button onclick="doLogin()">Login</button>
+        <button onclick="showSignup()" style="background:#764ba2">Create Account</button>
+        <div id="loginMessage"></div>
+    </div>
+    <div id="signupView" style="display:none">
+        <h2>Sign Up</h2>
+        <input type="text" id="signupName" placeholder="Full Name">
+        <input type="email" id="signupEmail" placeholder="Email">
+        <input type="password" id="signupPassword" placeholder="Password">
+        <button onclick="doSignup()">Sign Up</button>
+        <button onclick="showLogin()" style="background:#764ba2">Back to Login</button>
+        <div id="signupMessage"></div>
+    </div>
+    <div id="dashboardView" style="display:none">
+        <button onclick="logout()" style="background:#764ba2">Logout</button>
+        <div id="dashboardContent"></div>
+    </div>
+</div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbzezrJ3WJ5pjMyO_lpgzNevIHOz6u0K-DNLpbKUmReQB0D3oQ0xvI_iMiYPkxSY-Kgd/exec";
+let currentUser = null;
+
+async function callAPI(action, data = {}) {
+    try {
+        const response = await fetch(API_URL, {
+            method: "POST",
+            body: JSON.stringify({ action, ...data }),
+            headers: { "Content-Type": "application/json" }
+        });
+        return await response.json();
+    } catch(e) {
+        return { success: false, message: "Connection error. Check your internet." };
+    }
+}
+
+async function doLogin() {
+    const email = document.getElementById("loginEmail").value;
+    const password = document.getElementById("loginPassword").value;
+    const result = await callAPI("login", { email, password });
+    if (result.success) {
+        currentUser = result;
+        document.getElementById("loginView").style.display = "none";
+        document.getElementById("dashboardView").style.display = "block";
+        let adminLink = "";
+        if (result.role === "admin") {
+            adminLink = '<button onclick="showAdminPanel()" style="background:#764ba2; margin-top:10px">👑 Admin Panel</button>';
+        }
+        document.getElementById("dashboardContent").innerHTML = `<h2>Welcome, ${result.fullName}!</h2><p>Role: ${result.role}</p>${adminLink}<p style="margin-top:20px">Quiz feature coming soon!</p>`;
+    } else {
+        document.getElementById("loginMessage").innerHTML = `<div class="error">${result.message}</div>`;
+    }
+}
+
+async function doSignup() {
+    const name = document.getElementById("signupName").value;
+    const email = document.getElementById("signupEmail").value;
+    const password = document.getElementById("signupPassword").value;
+    const result = await callAPI("signup", { email, password, fullName: name });
+    if (result.success) {
+        document.getElementById("signupMessage").innerHTML = `<div class="success">${result.message}</div>`;
+        setTimeout(showLogin, 1500);
+    } else {
+        document.getElementById("signupMessage").innerHTML = `<div class="error">${result.message}</div>`;
+    }
+}
+
+async function showAdminPanel() {
+    const users = await callAPI("getAllUsers");
+    let html = `<h2>👑 Admin Panel</h2><table style="width:100%; border-collapse:collapse;">`;
+    html += `<tr style="background:#667eea; color:white;"><th>Email</th><th>Name</th><th>Status</th><th>Action</th></tr>`;
+    for (const user of users) {
+        html += `<tr style="border-bottom:1px solid #ddd;">
+            <td>${user.email}</td>
+            <td>${user.fullName || '-'}</td>
+            <td>${user.status}</td>
+            <td>
+                <button onclick="suspendUser('${user.email}')" style="background:orange; padding:5px; margin:2px;">Suspend</button>
+                <button onclick="deleteUser('${user.email}')" style="background:red; padding:5px; margin:2px;">Delete</button>
+            </td>
+        </tr>`;
+    }
+    html += `</table><button onclick="location.reload()" style="margin-top:20px;">Back to Dashboard</button>`;
+    document.getElementById("dashboardContent").innerHTML = html;
+}
+
+async function suspendUser(email) {
+    if (confirm(`Suspend ${email}?`)) {
+        await callAPI("suspendUser", { email });
+        showAdminPanel();
+    }
+}
+
+async function deleteUser(email) {
+    if (confirm(`Delete ${email}? This cannot be undone.`)) {
+        await callAPI("deleteUser", { email });
+        showAdminPanel();
+    }
+}
+
+function showSignup() {
+    document.getElementById("loginView").style.display = "none";
+    document.getElementById("signupView").style.display = "block";
+}
+
+function showLogin() {
+    document.getElementById("signupView").style.display = "none";
+    document.getElementById("loginView").style.display = "block";
+    document.getElementById("loginMessage").innerHTML = "";
+}
+
+function logout() {
+    currentUser = null;
+    document.getElementById("dashboardView").style.display = "none";
+    document.getElementById("loginView").style.display = "block";
+}
+</script>
+</body>
+</html>
